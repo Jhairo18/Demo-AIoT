@@ -12,34 +12,13 @@ table = dynamodb.Table('Demo_tabla')  # Nombre de la tabla en DynamoDB
 
 
 def obtener_datos():
-    """
-    Obtiene todos los registros de la tabla DynamoDB mediante un scan.
-    
-    Returns:
-        list: Lista de diccionarios con los items de la tabla
-    
-    Nota: scan() puede ser costoso en tablas grandes, considera usar query() 
-    con índices si la tabla crece mucho.
-    """
+
     response = table.scan()
     return response["Items"]
 
 
 def datos_limpios():
-    """
-    Obtiene los datos de DynamoDB, los limpia y los estructura en un DataFrame.
-    
-    Proceso:
-    1. Obtiene datos crudos de DynamoDB
-    2. Transforma cada registro a un formato estandarizado
-    3. Convierte a DataFrame de pandas
-    4. Parsea las fechas al formato datetime
-    5. Ordena por fecha de forma ascendente
-    
-    Returns:
-        pd.DataFrame: DataFrame con columnas 'fecha', 'temperatura' y 'humedad',
-                      ordenado cronológicamente
-    """
+
     # Obtener datos crudos de DynamoDB
     data = obtener_datos()
     
@@ -63,15 +42,10 @@ def datos_limpios():
         format="%Y/%m/%d %H:%M:%S",
         errors="coerce"
     )
+    # Restar 5 horas a la fecha (Lambda se ejecutó en otra región)
+    df["fecha"] = df["fecha"] - pd.Timedelta(hours=5)
     # Ordenar DataFrame por fecha de forma ascendente y resetear el índice
     df = df.sort_values(by="fecha").reset_index(drop=True)
-    df["diff"] = df["temperatura"].diff().abs()
-    df = df[df["diff"] < 2]
-    df = df.drop(columns=["diff"]).reset_index(drop=True)
-
-    df["diff"] = df["humedad"].diff().abs()
-    df = df[df["diff"] < 5]
-    df = df.drop(columns=["diff"]).reset_index(drop=True)
     return df
 
 
