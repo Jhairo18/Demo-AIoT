@@ -68,45 +68,65 @@ def graficar_datos(prompt):
     return f"CODIGO_MATPLOTLIB_START\n{codigo}\nCODIGO_MATPLOTLIB_END"
 
 
-# Herramienta de riego: pronóstico + recomendación + consumo proyectado
+# URL del pronóstico (Open-Meteo): temperatura máxima diaria a 5 días
+URL_CLIMA = (
+    "https://api.open-meteo.com/v1/forecast"
+    f"?latitude={LATITUD}&longitude={LONGITUD}"
+    "&daily=temperature_2m_max&forecast_days=5&timezone=auto"
+)
 
-def asesor_riego(prompt):
-    """
-    Herramienta única: pronóstico (Open-Meteo) + recomendación de riego +
-    proyección de consumo de agua, todo en un solo informe.
-    """
-    # 1. Pronóstico real de temperatura máxima a 5 días
-    url = (
-        "https://api.open-meteo.com/v1/forecast"
-        f"?latitude={LATITUD}&longitude={LONGITUD}"
-        "&daily=temperature_2m_max&forecast_days=5&timezone=auto"
-    )
+
+# Herramientas: predicción, ajuste y proyección (cada una se pide por separado)
+
+def prediccion(prompt):
+    """Pronóstico de temperatura a 5 días."""
+    # Pedir a Open-Meteo las máximas de los próximos 5 días y promediarlas
     import urllib3
     urllib3.disable_warnings()
-    temps = requests.get(url, timeout=10, verify=False).json()["daily"]["temperature_2m_max"]
-    temp_prom = sum(temps) / len(temps)
+    temps = requests.get(URL_CLIMA, timeout=10, verify=False).json()["daily"]["temperature_2m_max"]
+    temp = sum(temps) / len(temps)
+    return f"Pronóstico de los próximos 5 días: {temp:.1f}°C promedio."
 
+
+def ajuste(prompt):
+    """Recomendación de ajuste de riego según calor y humedad."""
+    # 1. Temperatura promedio pronosticada
+    import urllib3
+    urllib3.disable_warnings()
+    temps = requests.get(URL_CLIMA, timeout=10, verify=False).json()["daily"]["temperature_2m_max"]
+    temp = sum(temps) / len(temps)
     # 2. Humedad actual del sensor (última lectura de DynamoDB)
     humedad = float(df.iloc[-1]["humedad"])
-
-    # 3. Regla simple: a más calor y menos humedad, más riego
-    if temp_prom >= 33:
-        ajuste = 25 if humedad < 60 else 15
-    elif temp_prom >= 28:
-        ajuste = 10
+    # 3. Regla: a más calor y menos humedad, más riego (% sobre el riego normal)
+    if temp >= 33:
+        pct = 25 if humedad < 60 else 15
+    elif temp >= 28:
+        pct = 10
     else:
-        ajuste = 0
+        pct = 0
+    accion = "mantener el riego estándar" if pct == 0 else f"aumentar el riego en {pct}%"
+    return f"Con {temp:.1f}°C promedio y humedad del suelo de {humedad:.0f}%, se recomienda {accion}."
 
-    # 4. Consumo proyectado de la semana
-    litros = CONSUMO_BASE_LITROS_DIA * 7 * (1 + ajuste / 100)
-    accion = "mantener el riego estándar" if ajuste == 0 else f"aumentar el riego en {ajuste}%"
 
-    return (
-        f"Pronóstico próximos 5 días: {temp_prom:.1f}°C promedio.\n"
-        f"Humedad actual del suelo: {humedad:.0f}%.\n"
-        f"Recomendación: {accion}.\n"
-        f"Consumo proyectado de la semana: ~{litros:,.0f} L."
-    )
+def proyeccion(prompt):
+    """Proyección de consumo de agua de la semana."""
+    # 1. Temperatura promedio pronosticada
+    import urllib3
+    urllib3.disable_warnings()
+    temps = requests.get(URL_CLIMA, timeout=10, verify=False).json()["daily"]["temperature_2m_max"]
+    temp = sum(temps) / len(temps)
+    # 2. Humedad actual del sensor
+    humedad = float(df.iloc[-1]["humedad"])
+    # 3. Mismo ajuste que en la recomendación de riego
+    if temp >= 33:
+        pct = 25 if humedad < 60 else 15
+    elif temp >= 28:
+        pct = 10
+    else:
+        pct = 0
+    # 4. Consumo de la semana = base diaria * 7 días, aumentado por el ajuste
+    litros = CONSUMO_BASE_LITROS_DIA * 7 * (1 + pct / 100)
+    return f"Consumo proyectado de la semana: ~{litros:,.0f} L (ajuste de riego {pct}%)."
 
 
 # Definir herramientas disponibles para el agente principal
@@ -122,9 +142,19 @@ tools = [
         description="Utiliza esto SOLO cuando el usuario pida explícitamente un gráfico, visualización, plot o comparación visual."
     ),
     Tool(
-        name="Asesor de Riego",
-        func=asesor_riego,
-        description="Utiliza esto cuando el usuario pregunte por el clima, pronóstico, recomendaciones de riego o consumo de agua. Da el pronóstico, la recomendación y los litros proyectados de la semana."
+        name="Prediccion del Clima",
+        func=prediccion,
+        description="Utiliza esto cuando el usuario pregunte por el clima futuro, pronóstico o temperatura de los próximos días."
+    ),
+    Tool(
+        name="Ajuste de Riego",
+        func=ajuste,
+        description="Utiliza esto cuando el usuario pida recomendaciones de riego o cómo ajustar el riego ante el calor."
+    ),
+    Tool(
+        name="Proyeccion de Consumo",
+        func=proyeccion,
+        description="Utiliza esto cuando el usuario pregunte por el consumo de agua proyectado o litros estimados de la semana."
     )
 ]
 
