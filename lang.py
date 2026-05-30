@@ -74,6 +74,7 @@ def asesor_riego(prompt):
     return (
         f"Pronóstico próximos 5 días: {temp_prom:.1f}°C promedio.\n"
         f"Humedad actual del suelo: {humedad:.0f}%.\n"
+        f"Consumo base: {CONSUMO_BASE_LITROS_DIA:,.0f} L/día.\n"
         f"Recomendación: {accion}.\n"
         f"Consumo proyectado de la semana: ~{litros:,.0f} L."
     )
