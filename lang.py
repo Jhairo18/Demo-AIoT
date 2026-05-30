@@ -4,6 +4,16 @@ from langchain.agents import initialize_agent, Tool
 from dotenv import load_dotenv
 from matplotlib import pyplot as plt
 from datos_dynamo import datos_limpios
+import requests
+
+# Ubicación del cultivo para el pronóstico (por defecto: Lima, Perú).
+# Cambia estas coordenadas a las de tu campo real.
+LATITUD = -12.0464
+LONGITUD = -77.0428
+
+# Consumo base de agua del cultivo en condiciones normales (litros por día).
+# Ajusta a tu instalación real.
+CONSUMO_BASE_LITROS_DIA = 2500
 
 # Cargar variables de entorno desde archivo .env (contiene API keys)
 load_dotenv()
@@ -58,6 +68,47 @@ def graficar_datos(prompt):
     return f"CODIGO_MATPLOTLIB_START\n{codigo}\nCODIGO_MATPLOTLIB_END"
 
 
+# Herramienta de riego: pronóstico + recomendación + consumo proyectado
+
+def asesor_riego(prompt):
+    """
+    Herramienta única: pronóstico (Open-Meteo) + recomendación de riego +
+    proyección de consumo de agua, todo en un solo informe.
+    """
+    # 1. Pronóstico real de temperatura máxima a 5 días
+    url = (
+        "https://api.open-meteo.com/v1/forecast"
+        f"?latitude={LATITUD}&longitude={LONGITUD}"
+        "&daily=temperature_2m_max&forecast_days=5&timezone=auto"
+    )
+    import urllib3
+    urllib3.disable_warnings()
+    temps = requests.get(url, timeout=10, verify=False).json()["daily"]["temperature_2m_max"]
+    temp_prom = sum(temps) / len(temps)
+
+    # 2. Humedad actual del sensor (última lectura de DynamoDB)
+    humedad = float(df.iloc[-1]["humedad"])
+
+    # 3. Regla simple: a más calor y menos humedad, más riego
+    if temp_prom >= 33:
+        ajuste = 25 if humedad < 60 else 15
+    elif temp_prom >= 28:
+        ajuste = 10
+    else:
+        ajuste = 0
+
+    # 4. Consumo proyectado de la semana
+    litros = CONSUMO_BASE_LITROS_DIA * 7 * (1 + ajuste / 100)
+    accion = "mantener el riego estándar" if ajuste == 0 else f"aumentar el riego en {ajuste}%"
+
+    return (
+        f"Pronóstico próximos 5 días: {temp_prom:.1f}°C promedio.\n"
+        f"Humedad actual del suelo: {humedad:.0f}%.\n"
+        f"Recomendación: {accion}.\n"
+        f"Consumo proyectado de la semana: ~{litros:,.0f} L."
+    )
+
+
 # Definir herramientas disponibles para el agente principal
 tools = [
     Tool(
@@ -69,8 +120,13 @@ tools = [
         name="Graficador de Datos",
         func=graficar_datos,
         description="Utiliza esto SOLO cuando el usuario pida explícitamente un gráfico, visualización, plot o comparación visual."
+    ),
+    Tool(
+        name="Asesor de Riego",
+        func=asesor_riego,
+        description="Utiliza esto cuando el usuario pregunte por el clima, pronóstico, recomendaciones de riego o consumo de agua. Da el pronóstico, la recomendación y los litros proyectados de la semana."
     )
-]   
+]
 
 
 def respuesta_agente(prompt):
