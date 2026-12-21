@@ -23,7 +23,7 @@ info_df = df.info()
 # Inicializar el modelo de lenguaje OpenAI
 llm = ChatOpenAI(
     temperature=0.3, 
-    model_name="gpt-4o-mini", 
+    model_name="gpt-4.1-mini",
     verbose=True,
     streaming=True
 )
@@ -38,6 +38,46 @@ agent = create_pandas_dataframe_agent(
     handle_parsing_errors=True
 )
 
+# Herramientas
+
+def asesor_riego(prompt):
+    """
+    Herramienta única: pronóstico (Open-Meteo) + recomendación de riego +
+    proyección de consumo de agua.
+    """
+    # 1. Pronóstico real de temperatura máxima a 5 días
+    url = (
+        "https://api.open-meteo.com/v1/forecast"
+        f"?latitude={LATITUD}&longitude={LONGITUD}"
+        "&daily=temperature_2m_max&forecast_days=5&timezone=auto"
+    )
+    import urllib3
+    urllib3.disable_warnings() # desactivar advertencias que se dan en la comunicación
+    temps = requests.get(url, timeout=10, verify=False).json()["daily"]["temperature_2m_max"]
+    temp_prom = sum(temps) / len(temps)
+
+    # 2. Humedad actual del sensor (última lectura de DynamoDB)
+    humedad = float(df.iloc[-1]["humedad"])
+
+    # 3. Regla simple
+    if temp_prom >= 33:
+        ajuste = 25 if humedad < 60 else 15
+    elif temp_prom >= 28:
+        ajuste = 10
+    else:
+        ajuste = 0
+
+    # 4. Consumo proyectado de la semana
+    litros = CONSUMO_BASE_LITROS_DIA * 7 * (1 + ajuste / 100)
+    accion = "mantener el riego estándar" if ajuste == 0 else f"aumentar el riego en {ajuste}%"
+
+    return (
+        f"Pronóstico próximos 5 días: {temp_prom:.1f}°C promedio.\n"
+        f"Humedad actual del suelo: {humedad:.0f}%.\n"
+        f"Consumo base: {CONSUMO_BASE_LITROS_DIA:,.0f} L/día.\n"
+        f"Recomendación: {accion}.\n"
+        f"Consumo proyectado de la semana: ~{litros:,.0f} L."
+    )
 
 def analizar_datos(prompt):
 
@@ -128,6 +168,24 @@ def proyeccion(prompt):
     litros = CONSUMO_BASE_LITROS_DIA * 7 * (1 + pct / 100)
     return f"Consumo proyectado de la semana: ~{litros:,.0f} L (ajuste de riego {pct}%)."
 
+# Herramienta de anomalías: detecta lecturas fuera de rango razonable
+
+# Rangos considerados normales para el sensor (fuera de esto = anomalía)
+TEMP_MIN, TEMP_MAX = 15, 45         # grados Celsius
+HUMEDAD_MIN, HUMEDAD_MAX = 10, 95  # porcentaje
+
+def detectar_anomalias(prompt):
+    """Revisa los datos y reporta lecturas fuera de rango razonable."""
+    anomalias = []
+    for _, fila in df.iterrows():
+        if not (TEMP_MIN <= fila["temperatura"] <= TEMP_MAX):
+            anomalias.append(f"temperatura {fila['temperatura']:.1f}°C ({fila['fecha']})")
+        if not (HUMEDAD_MIN <= fila["humedad"] <= HUMEDAD_MAX):
+            anomalias.append(f"humedad {fila['humedad']:.0f}% ({fila['fecha']})")
+    if not anomalias:
+        return "Sin anomalías: todas las lecturas están dentro del rango normal."
+    return f"{len(anomalias)} anomalía(s) detectada(s): " + "; ".join(anomalias) + "."
+
 
 # Definir herramientas disponibles para el agente principal
 tools = [
@@ -155,6 +213,11 @@ tools = [
         name="Proyeccion de Consumo",
         func=proyeccion,
         description="Utiliza esto cuando el usuario pregunte por el consumo de agua proyectado o litros estimados de la semana."
+    ),
+    Tool(
+        name="Detector de Anomalías",
+        func=detectar_anomalias,
+        description="Utiliza esto cuando el usuario pregunte por anomalías, lecturas raras, valores fuera de rango, fallas del sensor o si los datos son válidos."
     )
 ]
 

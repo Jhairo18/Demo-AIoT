@@ -2,11 +2,30 @@ import streamlit as st
 from datetime import datetime
 from datos_dynamo import datos_limpios
 from lang import respuesta_agente
+import lang  # para sobrescribir su configuración de ubicación/consumo
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 
 # Cargar los datos limpios desde DynamoDB
 df = datos_limpios()
+
+# Ubicaciones de demo (latitud, longitud)
+UBICACIONES = {
+    "Lima - Cercado (templado)": (-12.0464, -77.0428),
+    "Piura (muy caluroso)":      (-5.1945, -80.6328),
+    "Iquitos (caluroso/húmedo)": (-3.7491, -73.2538),
+}
+
+# Selector de región y consumo base para el asesor de riego
+ciudad = st.selectbox("Región del cultivo", list(UBICACIONES.keys()))
+lat, lon = UBICACIONES[ciudad]
+consumo_base = st.number_input("Consumo base (L/día)", value=2500, step=100)
+st.caption(f"📍 {ciudad} — Lat {lat}, Lon {lon} · Consumo base: {consumo_base:,} L/día")
+
+# Sobrescribir la configuración que usa asesor_riego ANTES de invocar al agente
+lang.LATITUD = lat
+lang.LONGITUD = lon
+lang.CONSUMO_BASE_LITROS_DIA = consumo_base
 
 # Crear input de texto para que el usuario ingrese su instrucción
 texto_entry = st.text_input("Dame una instruccion")
