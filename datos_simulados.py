@@ -33,9 +33,9 @@ client.loop_start()
 try:
     while True:
         ahora = datetime.now()
-        texto_hora = ahora.strftime("%Y-%m-%d %H:%M:%S")
+        texto_hora = ahora.strftime("%Y/%m/%d %H:%M:%S")
         data = {
-            "tiempo": texto_hora,
+            "timestamp": texto_hora,
             "temperatura": round(random.uniform(20, 35), 2),
             "humedad": round(random.uniform(40, 80), 2)
         }
@@ -43,7 +43,7 @@ try:
         client.publish(TOPIC, json.dumps(data), qos=1)
 
         print(data)
-        time.sleep(10)
+        time.sleep(30)
 
 except KeyboardInterrupt:
     client.disconnect()

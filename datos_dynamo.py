@@ -1,5 +1,10 @@
+from pathlib import Path
+
 import pandas as pd
+from dotenv import load_dotenv
 import boto3
+
+load_dotenv()
 
 # Crear recurso de DynamoDB para interactuar con AWS
 dynamodb = boto3.resource(

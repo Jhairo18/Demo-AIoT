@@ -1,0 +1,1 @@
+Prioriza las soluciones simples y explicaciones sencillas, siempre explica el porqué y avisa al usuario de los cambios a realizar (pide autorizacion)

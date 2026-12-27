@@ -86,12 +86,20 @@ def analizar_datos(prompt):
 
 def graficar_datos(prompt):
 
-    # Prompt específico que fuerza al modelo a generar solo código
     respuesta = agent.invoke(
-        f"Genera SOLO código matplotlib en Python, no generes otro texto mas es estricto para: {prompt} "
-        f"haz que se vea ordenado, no generes solamente dame el codigo"
-        f"Tendras una columna llamada fecha que tiene el formato %Y-%m-%d %H:%M:%S, asegúrate de usarla correctamente en el eje x y filtrar la fecha de acuerdo al prompt"
-        f"Si te pido dos graficas (menciono temperatura y humedad), haz subplots, en caso contrario haz un solo plot."
+        "Devuelve únicamente un bloque completo de código Python que Streamlit "
+        "pueda ejecutar para dibujar con Matplotlib.\n"
+        "Al inicio solo tienes el DataFrame df, con las columnas fecha "
+        "(datetime64), temperatura y humedad.\n"
+        "Incluye todos los imports y crea dentro del mismo bloque cualquier "
+        "variable derivada de df, como df_filtrado o df_diario. Incluye los pasos "
+        "de filtrado por fecha y agrupación que requiera la consulta, aunque ya "
+        "los hayas realizado durante el análisis. No modifiques df.\n"
+        "Crea la figura, pero deja que la aplicación la muestre. "
+        "No importes Streamlit ni llames a st.pyplot() o plt.show().\n"
+        "Usa fecha en el eje X para series de tiempo. Si se solicitan gráficos "
+        "de temperatura y humedad, usa subplots. Para una sola serie, usa un gráfico.\n"
+        f"Consulta: {prompt}"
     )
     
     # Extraer el código de la respuesta (puede venir en diferentes formatos)

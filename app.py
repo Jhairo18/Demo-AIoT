@@ -91,9 +91,8 @@ if texto_entry is not None and boton:
                 plt.close(fig)
                         
             except Exception as e:
-                # Si hay un error, mostrar mensaje y el código que falló
+                # El código generado está disponible en el desplegable.
                 st.error(f"❌ Error al generar el gráfico: {str(e)}")
-                st.code(respuesta['codigo'], language='python')
         with st.expander("🔍 Ver código generado"):
             st.code(respuesta['codigo'], language='python')
     else:  # Si la respuesta es de tipo análisis estadístico
